@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Electricity Bill Splitter — Smart & Friendly</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --muted:#9aa5b1; --accent1:#6ee7b7; --accent2:#60a5fa;
+      --glass: rgba(255,255,255,0.03);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#071024 0%, #081226 50%, #071022 100%);color:#e6eef6}
+    .wrap{max-width:980px;margin:36px auto;padding:28px}
+
+    header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+    .logo{width:64px;height:64px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--accent1),var(--accent2));color:#04202a;font-weight:700;font-size:20px}
+    h1{margin:0;font-size:20px}
+    p.lead{margin:0;color:var(--muted);font-size:14px}
+
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:14px;padding:18px;box-shadow:0 10px 30px rgba(3,7,18,0.6);}
+
+    form.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:12px}
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    input[type="number"], input[type="text"]{width:100%;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.06);background:var(--glass);color:inherit;font-size:15px}
+
+    .members{margin-top:12px}
+    .member-row{display:grid;grid-template-columns:1fr 120px 48px;gap:10px;align-items:center;padding:8px;border-radius:10px;margin-bottom:8px;background:linear-gradient(90deg, rgba(255,255,255,0.01), rgba(255,255,255,0.005))}
+    .member-row input[type="text"]{padding:8px}
+    .member-row input[type="number"]{padding:8px}
+    .small{font-size:13px;color:var(--muted)}
+
+    .actions{display:flex;gap:8px;align-items:center;margin-top:10px}
+    button{cursor:pointer;border:0;padding:10px 14px;border-radius:10px;font-weight:600}
+    .btn-primary{background:linear-gradient(90deg,var(--accent2),var(--accent1));color:#021018}
+    .btn-ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+
+    .result{margin-top:18px}
+    table{width:100%;border-collapse:collapse}
+    th,td{text-align:left;padding:10px;border-bottom:1px dashed rgba(255,255,255,0.03)}
+    th{font-size:13px;color:var(--muted)}
+    td strong{display:block}
+
+    .summary{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+    .pill{background:rgba(255,255,255,0.03);padding:10px;border-radius:10px;min-width:140px}
+
+    footer{margin-top:18px;color:var(--muted);font-size:13px}
+
+    @media (max-width:760px){
+      form.grid{grid-template-columns:1fr}
+      .member-row{grid-template-columns:1fr 100px 40px}
+      .wrap{padding:18px}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="logo">EB</div>
+      <div>
+        <h1>Electricity Bill Splitter</h1>
+        <p class="lead">Enter the bill and each person's units — get an accurate, fair split instantly.</p>
+      </div>
+    </header>
+
+    <div class="card">
+      <form id="billForm" onsubmit="return false;">
+        <div class="grid">
+          <div>
+            <label for="gross">Total Bill (Gross)</label>
+            <input id="gross" type="number" step="0.01" min="0" placeholder="e.g. 1200" required>
+          </div>
+          <div>
+            <label for="actual">Actual Kharch (Amount for units)</label>
+            <input id="actual" type="number" step="0.01" min="0" placeholder="e.g. 1000" required>
+          </div>
+        </div>
+
+        <div class="members" id="members">
+          <!-- member rows will be injected here -->
+        </div>
+
+        <div class="actions">
+          <button class="btn-primary" id="calcBtn">Calculate</button>
+          <button class="btn-ghost" id="addBtn" type="button">+ Add Member</button>
+          <button class="btn-ghost" id="resetBtn" type="button">Reset</button>
+          <div style="margin-left:auto;color:var(--muted);font-size:13px">Members: <span id="count">0</span></div>
+        </div>
+      </form>
+
+      <div class="result" id="resultArea" style="display:none;">
+        <h3 style="margin-top:12px">Breakdown</h3>
+        <div class="summary" id="summaryPills"></div>
+
+        <table aria-live="polite">
+          <thead>
+            <tr><th>Name</th><th>Bill (₹)</th><th>% of Actual</th></tr>
+          </thead>
+          <tbody id="resultTable"></tbody>
+        </table>
+
+        <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+          <button class="btn-ghost" id="copyBtn" type="button">Copy CSV</button>
+          <button class="btn-ghost" id="downloadBtn" type="button">Download CSV</button>
+          <div style="margin-left:auto;color:var(--muted)" id="checkTotals"></div>
+        </div>
+      </div>
+
+    </div>
+
+    <footer>
+      Tip: Surcharge is distributed equally among members. You can rename members or change count.
+    </footer>
+  </div>
+
+  <script>
+    // Default members (you can edit names in UI)
+    const defaultMembers = ['Anil','Meena','Uncle','Ravi','Vedanta','Gopal'];
+
+    const membersEl = document.getElementById('members');
+    const countEl = document.getElementById('count');
+    const resultArea = document.getElementById('resultArea');
+    const resultTable = document.getElementById('resultTable');
+    const summaryPills = document.getElementById('summaryPills');
+    const checkTotals = document.getElementById('checkTotals');
+
+    function createMemberRow(name='', units=0){
+      const wrapper = document.createElement('div');
+      wrapper.className = 'member-row';
+
+      const nameInput = document.createElement('input');
+      nameInput.type = 'text';
+      nameInput.value = name;
+
+      const unitsInput = document.createElement('input');
+      unitsInput.type = 'number';
+      unitsInput.step = '0.01';
+      unitsInput.min = '0';
+      unitsInput.value = units;
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.textContent = '✕';
+      delBtn.style.background='transparent';
+      delBtn.style.border='none';
+      delBtn.style.color='var(--muted)';
+      delBtn.title='Remove member';
+      delBtn.onclick = () => { wrapper.remove(); updateCount(); };
+
+      wrapper.appendChild(nameInput);
+      wrapper.appendChild(unitsInput);
+      wrapper.appendChild(delBtn);
+
+      membersEl.appendChild(wrapper);
+      return wrapper;
+    }
+
+    function initDefaults(){
+      membersEl.innerHTML='';
+      defaultMembers.forEach(n => createMemberRow(n,0));
+      updateCount();
+    }
+
+    function updateCount(){
+      countEl.textContent = membersEl.children.length;
+    }
+
+    document.getElementById('addBtn').addEventListener('click', ()=>{ createMemberRow('Member '+(membersEl.children.length+1),0); updateCount(); });
+    document.getElementById('resetBtn').addEventListener('click', ()=>{ initDefaults(); document.getElementById('gross').value=''; document.getElementById('actual').value=''; resultArea.style.display='none'; });
+
+    function readInputs(){
+      const gross = parseFloat(document.getElementById('gross').value) || 0;
+      const actual = parseFloat(document.getElementById('actual').value) || 0;
+      const rows = Array.from(membersEl.children).map(row => {
+        const name = row.querySelector('input[type="text"]').value || 'Member';
+        const units = parseFloat(row.querySelector('input[type="number"]').value) || 0;
+        return {name, units};
+      });
+      return {gross, actual, rows};
+    }
+
+    document.getElementById('calcBtn').addEventListener('click', ()=>{
+      const {gross, actual, rows} = readInputs();
+      const totalUnits = rows.reduce((s,r)=>s + r.units, 0);
+
+      if (rows.length === 0){ alert('Add at least one member.'); return; }
+      if (actual <= 0 || totalUnits <= 0){ alert('Please enter Actual Kharch and non-zero total units.'); return; }
+
+      const diff = gross - actual; // extra to distribute as surcharge
+      const unitPrice = actual / totalUnits;
+      const surcharge = (rows.length>0) ? (diff / rows.length) : 0;
+
+      // build results
+      resultTable.innerHTML = '';
+      summaryPills.innerHTML = '';
+      let sumBills = 0;
+
+      rows.forEach(r =>{
+        const bill = (r.units * unitPrice) + surcharge;
+        sumBills += bill;
+
+        const tr = document.createElement('tr');
+        const pct = (r.units * unitPrice) / actual * 100 || 0;
+        tr.innerHTML = `<td><strong>${escapeHtml(r.name)}</strong><div class='small'>${r.units} units</div></td>`+
+                       `<td>₹ ${bill.toFixed(2)}</td>`+
+                       `<td>${pct.toFixed(2)}%</td>`;
+        resultTable.appendChild(tr);
+
+        const pill = document.createElement('div'); pill.className='pill';
+        pill.innerHTML = `<strong>${escapeHtml(r.name)}</strong><div class='small'>₹ ${bill.toFixed(2)} • ${((bill/actual)*100).toFixed(2)}% of actual</div>`;
+        summaryPills.appendChild(pill);
+      });
+
+      checkTotals.textContent = `Sum of split: ₹ ${sumBills.toFixed(2)} (Gross: ₹ ${gross.toFixed(2)})`;
+      resultArea.style.display = 'block';
+    });
+
+    // CSV helpers
+    function buildCSV(){
+      const {gross, actual, rows} = readInputs();
+      const totalUnits = rows.reduce((s,r)=>s + r.units, 0);
+      const diff = gross - actual;
+      const unitPrice = actual / totalUnits;
+      const surcharge = (rows.length>0) ? (diff / rows.length) : 0;
+      const lines = ['Name,Units,Bill,PercentOfActual'];
+      rows.forEach(r =>{
+        const bill = (r.units * unitPrice) + surcharge;
+        const pct = ((bill/actual)*100).toFixed(2);
+        lines.push(`${escapeCsv(r.name)},${r.units},${bill.toFixed(2)},${pct}`);
+      });
+      return lines.join('\n');
+    }
+
+    document.getElementById('copyBtn').addEventListener('click', async ()=>{
+      try{
+        await navigator.clipboard.writeText(buildCSV());
+        alert('CSV copied to clipboard');
+      }catch(e){ alert('Copy failed — your browser may block clipboard access.'); }
+    });
+
+    document.getElementById('downloadBtn').addEventListener('click', ()=>{
+      const csv = buildCSV();
+      const blob = new Blob([csv], {type: 'text/csv'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'bill-split.csv'; a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // small helpers
+    function escapeHtml(str){ return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    function escapeCsv(s){ if(typeof s!=='string') return s; if(s.includes(',')||s.includes('"')) return '"'+s.replace(/"/g,'""')+'"'; return s; }
+
+    // initialize
+    initDefaults();
+  </script>
+</body>
+</html>
